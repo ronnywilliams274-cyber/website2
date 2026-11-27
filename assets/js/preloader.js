@@ -10,6 +10,8 @@
   'use strict';
   var root = document.documentElement;
   var RM = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var TOUCH = root.classList.contains('touch');
+  var SEEN = root.classList.contains('seen');
   var el = document.getElementById('preloader');
   var resolveDone;
   var done = new Promise(function (r) { resolveDone = r; });
@@ -27,7 +29,7 @@
       if (v.readyState >= 2) return res();
       v.addEventListener('loadeddata', res, { once: true });
       v.addEventListener('error', res, { once: true });
-      setTimeout(res, 4500);
+      setTimeout(res, TOUCH ? 2500 : 4500);
     });
   }
 
@@ -144,37 +146,78 @@
   tasks.forEach(function (p) { Promise.resolve(p).catch(function () {}).then(function () { loaded++; }); });
 
   var STAGES = ['Audience', 'Impressions', 'Clicks', 'Leads', 'Revenue'];
-  var t0 = performance.now(), MIN = RM ? 300 : 2300, b = 0, finished = 0, raf = 0, released = false;
+  // first visit: let the logo build breathe; later pages in the same session load faster
+  var t0 = performance.now(), MIN = RM ? 300 : (SEEN ? 1500 : 2800), b = 0, finished = 0, raf = 0, released = false;
   function pad(n, l) { n = String(n); while (n.length < l) n = '0' + n; return n; }
   function rate(x) { return pad(Math.round(120 + x * x * 4800), 4) + ' imp/s'; }
+
+  /* ---------- the logo builds itself with the load:
+     letters trace their outline → fill in, planet is drawn round, the ring sweeps into orbit,
+     then a glint runs along the ring and a shine crosses the wordmark ---------- */
+  var logo = document.getElementById('plLogo');
+  var letters = logo ? logo.querySelectorAll('.pl-l') : [];
+  var maskP = logo ? logo.querySelector('.pl-mp') : null, maskR = logo ? logo.querySelector('.pl-mr') : null;
+  function c01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+  function ease(x) { return 1 - Math.pow(1 - x, 3); }
+  function drawLogo(p) {
+    for (var i = 0; i < letters.length; i++) {
+      var st = ease(c01((p - 0.02 - i * 0.034) / 0.36));
+      var fi = ease(c01((p - 0.42 - i * 0.03) / 0.28));
+      var l = letters[i].style;
+      l.strokeDashoffset = (1 - st).toFixed(4);
+      l.fillOpacity = fi.toFixed(3);
+      l.strokeOpacity = (1 - fi * 0.9).toFixed(3);
+    }
+    if (maskP) maskP.setAttribute('stroke-dashoffset', (1 - ease(c01((p - 0.1) / 0.5))).toFixed(4));
+    if (maskR) maskR.setAttribute('stroke-dashoffset', (1 - ease(c01((p - 0.28) / 0.62))).toFixed(4));
+  }
+  if (RM) drawLogo(1);
+
+  // the finished logo flies into its place in the header
+  function flyToHeader() {
+    var target = document.querySelector('.hdr .logo__img');
+    if (!logo || !target || RM) return false;
+    var a = logo.getBoundingClientRect(), t = target.getBoundingClientRect();
+    if (!a.width || !t.width) return false;
+    var dx = (t.left + t.width / 2) - (a.left + a.width / 2), dy = (t.top + t.height / 2) - (a.top + a.height / 2);
+    logo.classList.add('is-flying');
+    logo.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) scale(' + (t.width / a.width).toFixed(4) + ')';
+    return true;
+  }
 
   function release() {
     if (released) return; released = true;
     el.setAttribute('data-handover', '');
+    if (!flyToHeader() && logo) { logo.style.transition = 'opacity .5s ease'; logo.style.opacity = '0'; }
     resolveDone();
   }
   function finish(now) {
     if (finished) return;
     finished = now || performance.now();
     countEl.textContent = '100';
+    drawLogo(1);
     el.setAttribute('data-done', '');
+    el.classList.add('is-lit');
+    try { sessionStorage.setItem('cd-seen', '1'); } catch (e) {}
     if (RM) { release(); setTimeout(cleanup, 300); return; }
     setTimeout(function () { state.speed = 0; }, 120);   // the stream decelerates…
-    setTimeout(release, 520);                            // …and hands over to the hero
-    setTimeout(cleanup, 1150);
+    setTimeout(release, 760);                            // …the logo flies to the header, the hero takes over
+    setTimeout(cleanup, 760 + 1060);
   }
   function cleanup() {
     cancelAnimationFrame(raf); stopTunnel();
+    root.classList.remove('logo-pending');
     if (el.parentNode) el.parentNode.removeChild(el);
   }
   function tick(now) {
     if (finished) {
-      state.opacity = 1 - Math.min(1, Math.max(0, (now - finished - 500) / 600));
+      state.opacity = 1 - Math.min(1, Math.max(0, (now - finished - 700) / 600));
       raf = requestAnimationFrame(tick); return;
     }
     var n = loaded / tasks.length;
     b = Math.min(b + (n - b) * 0.12 + 0.002, n, (now - t0) / MIN);
     state.speed = b;
+    drawLogo(b);
     countEl.textContent = pad(Math.round(b * 100), 3);
     rateEl.textContent = rate(b);
     var si = Math.min(4, Math.floor(b * 5));
@@ -188,5 +231,5 @@
 
   // failsafes: a background tab never runs rAF, and a slow network shouldn't hold the page hostage
   setTimeout(function () { if (!finished) { loaded = tasks.length; } }, 6000);
-  setTimeout(function () { if (!finished) { finish(performance.now()); release(); setTimeout(cleanup, 700); } }, 8000);
+  setTimeout(function () { if (!finished) { finish(performance.now()); release(); setTimeout(cleanup, 1100); } }, 8500);
 })();

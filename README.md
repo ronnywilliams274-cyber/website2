@@ -26,8 +26,9 @@ assets/img/         photos (Pexels), founder photo, favicons, grain texture
 ```
 
 ## Editing content
-- Services, pricing plans and theme list live at the top of `assets/js/main.js` (`SERVICES`, `PLANS`, `THEMES`).
-- Colours for all six themes are CSS variables at the top of `style.css` (`[data-theme="…"]`).
+- Services and pricing plans live at the top of `assets/js/main.js` (`SERVICES`, `PLANS`).
+- Colours (Eclipse theme) are CSS variables at the top of `style.css`.
+- The logo is inline SVG (traced from the brand PNG) defined once in each page's icon sprite: `#lgFull` (full logo), `#lgMark` (planet + ring).
 
 ## Forms
 Project enquiry / free assessment, reviews and case-study submissions post to the same
